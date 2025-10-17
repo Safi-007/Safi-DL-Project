@@ -1,0 +1,114 @@
+from transformers import pipeline
+from PIL import Image, ImageTk
+import os
+import tkinter as tk
+from tkinter import ttk, filedialog
+
+# Load pre-trained cat vs dog model
+model_name = "akahana/vit-base-cats-vs-dogs"
+classifier = pipeline("image-classification", model=model_name)
+
+# Get folder from where it is located
+folder = os.path.dirname(os.path.abspath(__file__))
+
+# Find all images in the folder 
+images = [f for f in os.listdir(folder) if f.lower().endswith(".jpg")]
+
+current_index = 0
+photo_cache = {}  # Cache for Tkinter images to avoid garbage collection
+
+
+def classify_image(image_path):
+    image = Image.open(image_path).convert("RGB")
+    result = classifier(image)[0]  # Top prediction
+    return result["label"], result["score"], image
+
+
+# --- GUI Functions ---
+def show_image(index):
+    global current_index
+    if not images:
+        text_label.config(text="No .jpg images found!")
+        return
+
+    current_index = index % len(images)
+    img_path = os.path.join(folder, images[current_index])
+    label, score, pil_img = classify_image(img_path)
+
+    # Resize to fit frame
+    pil_img = pil_img.resize((400, 400))
+    tk_img = ImageTk.PhotoImage(pil_img)
+
+    # Prevent garbage collection
+    photo_cache[current_index] = tk_img
+
+    img_label.config(image=tk_img)
+    text_label.config(text=f"{images[current_index]} → {label} ({score:.2f})")
+
+
+def next_image():
+    show_image(current_index + 1)
+
+
+def prev_image():
+    show_image(current_index - 1)
+
+
+def upload_image():
+    global images, folder, current_index
+    file_path = filedialog.askopenfilename(
+        title="Select an Image",
+        filetypes=[("Image files", "*.jpg *.jpeg *.png")]
+    )
+    if file_path:
+        folder = os.path.dirname(file_path)
+        images = [os.path.basename(file_path)]  # Only this image
+        current_index = 0
+        show_image(0)
+
+
+# --- Tkinter GUI ---
+root = tk.Tk()
+root.title("🐾 Cat vs Dog Classifier 🐾")
+root.geometry("600x700")
+root.configure(bg="lightblue")
+
+# Main frame (like a "screen")
+main_frame = tk.Frame(root, bg="white", bd=5, relief="ridge")
+main_frame.pack(expand=True, fill="both", padx=20, pady=20)
+
+# Image display
+img_label = tk.Label(main_frame, bg="white")
+img_label.pack(pady=15)
+
+# Text result
+text_label = tk.Label(main_frame, font=("Arial", 16, "bold"), bg="white", fg="blue")
+text_label.pack(pady=15)
+
+# Navigation buttons frame
+nav_frame = tk.Frame(main_frame, bg="white")
+nav_frame.pack(pady=20)
+
+btn_prev = tk.Button(nav_frame, text="⟵ Previous", command=prev_image,
+                     font=("Arial", 12, "bold"), bg="blue", fg="white",
+                     width=12, height=2)
+btn_prev.grid(row=0, column=0, padx=20)
+
+btn_next = tk.Button(nav_frame, text="Next ⟶", command=next_image,
+                     font=("Arial", 12, "bold"), bg="blue", fg="white",
+                     width=12, height=2)
+btn_next.grid(row=0, column=1, padx=20)
+
+# Upload button
+btn_upload = tk.Button(root, text="📂 Upload Image", command=upload_image,
+                       font=("Arial", 14, "bold"), bg="navy", fg="white",
+                       width=20, height=2)
+btn_upload.pack(pady=15)
+
+# Show the first image if available
+if images:
+    show_image(0)
+else:
+    text_label.config(text="No .jpg images found in this folder!")
+
+root.mainloop()
